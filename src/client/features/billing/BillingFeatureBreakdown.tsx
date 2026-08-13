@@ -113,14 +113,18 @@ function getCreditFeatureFromUsageEvent(
   return path ? mapDataforseoPathToCreditFeature(path) : null;
 }
 
+export function getBillingFeatureLabel(event: BillingUsageEvent) {
+  const feature = getCreditFeatureFromUsageEvent(event);
+  return feature ? creditFeatureLabel(feature) : "Other";
+}
+
 export function getBillingFeatureBreakdownRows(
   events: BillingUsageEvent[],
 ): BillingFeatureBreakdownRow[] {
   const creditsByLabel = new Map<string, number>();
 
   for (const event of events) {
-    const feature = getCreditFeatureFromUsageEvent(event);
-    const label = feature ? creditFeatureLabel(feature) : "Other";
+    const label = getBillingFeatureLabel(event);
     creditsByLabel.set(label, (creditsByLabel.get(label) ?? 0) + event.value);
   }
 

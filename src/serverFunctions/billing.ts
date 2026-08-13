@@ -5,6 +5,7 @@ import {
   AUTUMN_SEO_DATA_TOPUP_BALANCE_FEATURE_ID,
 } from "@/shared/billing";
 import { AppError } from "@/server/lib/errors";
+import { BillingUsageService } from "@/server/features/billing/services/BillingUsageService";
 import {
   getRequiredEnvValue,
   isHostedServerAuthMode,
@@ -52,6 +53,16 @@ export type BillingUsageEvent = {
   value: number;
   properties: Record<string, z.infer<typeof billingUsagePropertySchema>>;
 };
+
+export const getBillingUsageProjects = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .handler(async ({ context }) => {
+    if (!(await isHostedServerAuthMode())) {
+      return [];
+    }
+
+    return BillingUsageService.listProjectSummaries(context.organizationId);
+  });
 
 export const getBillingUsageEvents = createServerFn({ method: "POST" })
   .middleware(requireAuthenticatedContext)

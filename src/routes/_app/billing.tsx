@@ -8,6 +8,8 @@ import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import { buildCheckoutSuccessUrl } from "@/client/features/billing/checkout-url";
 import { BillingUsageChart } from "@/client/features/billing/BillingUsageChart";
 import { BillingFeatureBreakdown } from "@/client/features/billing/BillingFeatureBreakdown";
+import { BillingProjectBreakdown } from "@/client/features/billing/BillingProjectBreakdown";
+import { BillingPreviewPage } from "@/client/features/billing/BillingPreviewPage";
 import { parseTopUpAmount } from "@/client/features/billing/HostedBillingContentUtils";
 import { getBillingRouteState } from "@/client/features/billing/route-state";
 import { getCustomerPlanStatus } from "@/client/features/billing/plan-detection";
@@ -22,13 +24,16 @@ import {
   autumnSeoDataCreditsToUsd,
 } from "@/shared/billing";
 
+const billingPreviewEnabled =
+  import.meta.env.DEV && import.meta.env.VITE_BILLING_PREVIEW === "1";
+
 export const Route = createFileRoute("/_app/billing")({
   beforeLoad: () => {
-    if (!isHostedClientAuthMode()) {
+    if (!isHostedClientAuthMode() && !billingPreviewEnabled) {
       throw notFound();
     }
   },
-  component: BillingPage,
+  component: billingPreviewEnabled ? BillingPreviewPage : BillingPage,
 });
 
 function BillingPage() {
@@ -296,6 +301,9 @@ function BillingPage() {
 
       {/* Per-feature usage breakdown */}
       <BillingFeatureBreakdown />
+
+      {/* Per-project usage breakdown */}
+      <BillingProjectBreakdown />
 
       {error ? <p className="text-sm text-error">{error}</p> : null}
 

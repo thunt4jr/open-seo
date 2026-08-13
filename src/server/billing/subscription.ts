@@ -254,6 +254,7 @@ export async function trackUsageCreditSpend(args: {
     totalCostUsd,
     totalCostCredits,
     ...args.properties,
+    ...(args.customer.projectId ? { project_id: args.customer.projectId } : {}),
   };
 
   if (monthlyDeduct > 0) {

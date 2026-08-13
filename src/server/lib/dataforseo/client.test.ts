@@ -11,7 +11,7 @@ interface TrackCallArg {
   customerId: string;
   featureId: string;
   value: number;
-  properties?: { balanceFeatureId: string };
+  properties?: { balanceFeatureId: string; project_id?: string };
 }
 
 const { checkMock, trackMock, getOrCreateMock, isHostedServerAuthModeMock } =
@@ -104,6 +104,7 @@ const billingCustomer = {
   organizationId: "org_123",
   userId: "user_123",
   userEmail: "alice@example.com",
+  projectId: "project_123",
 };
 
 const backlinksInput = {
@@ -347,6 +348,8 @@ describe("meterDataforseoCall with split balances", () => {
     expect(topupCall![0].properties?.balanceFeatureId).toBe(
       AUTUMN_SEO_DATA_TOPUP_BALANCE_FEATURE_ID,
     );
+    expect(monthlyCall![0].properties?.project_id).toBe("project_123");
+    expect(topupCall![0].properties?.project_id).toBe("project_123");
   });
 });
 
