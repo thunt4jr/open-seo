@@ -6,9 +6,11 @@ import {
   LayoutDashboard,
   Link2,
   MessageSquare,
+  Send,
   Search,
   Sparkles,
   TrendingUp,
+  Users,
 } from "lucide-react";
 import { linkOptions } from "@tanstack/react-router";
 import { GoogleGlyphMuted } from "@/client/features/gsc/GoogleGlyph";
@@ -51,6 +53,17 @@ const projectNavItems = [
     to: "/p/$projectId/backlinks" as const,
     label: "Backlinks",
     icon: Link2,
+  },
+  {
+    to: "/p/$projectId/outreach" as const,
+    label: "Link Outreach",
+    icon: Send,
+    activeOptions: { exact: true, includeSearch: false },
+  },
+  {
+    to: "/p/$projectId/outreach/prospects" as const,
+    label: "Outreach Workspace",
+    icon: Users,
   },
   {
     to: "/p/$projectId/audit" as const,
@@ -108,9 +121,16 @@ export function getProjectNavGroups(projectId: string) {
       items: [
         byPath("/p/$projectId/keywords"),
         byPath("/p/$projectId/domain"),
-        byPath("/p/$projectId/backlinks"),
         byPath("/p/$projectId/brand-lookup"),
         byPath("/p/$projectId/prompt-explorer"),
+      ],
+    },
+    {
+      label: "Link Building",
+      items: [
+        byPath("/p/$projectId/backlinks"),
+        byPath("/p/$projectId/outreach"),
+        byPath("/p/$projectId/outreach/prospects"),
       ],
     },
     {

@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { SortableHeader } from "@/client/components/table/SortableHeader";
 import { HeaderHelpLabel } from "@/client/features/keywords/components";
 import { BacklinksSourceLink } from "./BacklinksPageLinks";
+import { BacklinkSpamScore } from "./BacklinkSpamScore";
 import type { BacklinksRow } from "./backlinksPageTypes";
 import type { BacklinksRowsSortField } from "@/types/schemas/backlinks";
 import {
@@ -250,14 +251,11 @@ function buildBaseColumns(
       size: 70,
       minSize: 50,
       sortDescFirst: true,
-      cell: linkCell((row) => {
-        const value = row.spamScore;
-        return (
-          <div className="text-right tabular-nums text-sm">
-            {value != null && value > 0 ? Math.round(value) : null}
-          </div>
-        );
-      }),
+      cell: linkCell((row) => (
+        <div className="flex justify-end text-sm">
+          <BacklinkSpamScore value={row.spamScore} />
+        </div>
+      )),
     },
     {
       id: "firstSeen" satisfies BacklinksRowsSortField,

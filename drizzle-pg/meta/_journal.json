@@ -141,6 +141,20 @@
       "when": 1786209409297,
       "tag": "0019_clammy_selene",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1786645118783,
+      "tag": "0020_eager_pyro",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1786654005348,
+      "tag": "0021_opposite_skreet",
+      "breakpoints": true
     }
   ]
 }

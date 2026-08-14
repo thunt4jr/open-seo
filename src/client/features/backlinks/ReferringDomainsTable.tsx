@@ -9,6 +9,7 @@ import {
 import { SortableHeader } from "@/client/components/table/SortableHeader";
 import { HeaderHelpLabel } from "@/client/features/keywords/components";
 import { EmptyTableState } from "./BacklinksPageEmptyTableState";
+import { BacklinkSpamScore } from "./BacklinkSpamScore";
 import type { ReferringDomainRow } from "./backlinksPageTypes";
 import type { ReferringDomainsSortField } from "@/types/schemas/backlinks";
 import {
@@ -89,7 +90,7 @@ const baseColumns = [
         helpText="Spam risk score for this referring domain."
       />
     ),
-    cell: ({ getValue }) => formatDecimal(getValue()),
+    cell: ({ getValue }) => <BacklinkSpamScore value={getValue()} />,
     sortDescFirst: true,
   }),
   columnHelper.accessor("firstSeen", {

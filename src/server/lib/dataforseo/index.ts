@@ -55,4 +55,5 @@ export type {
   ReferringDomainItem,
   DomainPageSummaryItem,
   BacklinksHistoryItem,
+  BacklinksDomainIntersectionItem,
 } from "@/server/lib/dataforseo/backlinks";

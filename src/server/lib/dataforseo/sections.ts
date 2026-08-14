@@ -13,6 +13,7 @@ export {
 
 export {
   fetchBacklinksHistory,
+  fetchBacklinksDomainIntersection,
   fetchBacklinksRows,
   fetchBacklinksSummary,
   fetchDomainPagesSummary,
