@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderPlus, Pencil } from "lucide-react";
@@ -116,6 +116,108 @@ export function SavedProspectsPage({ projectId }: { projectId: string }) {
       ),
   });
 
+  if (prospectsQuery.isPending || listsQuery.isPending) {
+    return (
+      <WorkspaceShell projectId={projectId}>
+        <div className="flex justify-center py-12">
+          <span className="loading loading-spinner loading-md" />
+        </div>
+      </WorkspaceShell>
+    );
+  }
+
+  if (prospectsQuery.isError || listsQuery.isError) {
+    const error = prospectsQuery.error ?? listsQuery.error;
+    return (
+      <WorkspaceShell projectId={projectId}>
+        <div className="alert alert-error">
+          <span>
+            {getStandardErrorMessage(
+              error,
+              "Could not load the outreach workspace. Try again.",
+            )}
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              void prospectsQuery.refetch();
+              void listsQuery.refetch();
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      </WorkspaceShell>
+    );
+  }
+
+  return (
+    <WorkspaceShell projectId={projectId}>
+      <CampaignToolbar
+        {...{
+          lists,
+          selectedListId,
+          setSelectedListId,
+          selectedList,
+          newListName,
+          setNewListName,
+          renaming,
+          setRenaming,
+          renameValue,
+          setRenameValue,
+        }}
+        createPending={createListMutation.isPending}
+        renamePending={renameListMutation.isPending}
+        onCreate={() => createListMutation.mutate()}
+        onRename={() => renameListMutation.mutate()}
+        onCampaignChanged={() => setSelectedProspectId(null)}
+      />
+
+      <OutreachPipelineSummary prospects={campaignProspects} />
+
+      <section className="min-w-0 space-y-4">
+        <OutreachWorkspaceFilters
+          {...{ search, setSearch, filter, setFilter }}
+        />
+        <OutreachProspectTable
+          prospects={visibleProspects}
+          selectedProspectId={selectedProspectId}
+          onSelect={setSelectedProspectId}
+        />
+      </section>
+
+      <section>
+        {selectedProspect ? (
+          <ProspectEditor
+            key={`${selectedProspect.id}:${selectedProspect.updatedAt}`}
+            projectId={projectId}
+            prospect={selectedProspect}
+            lists={lists}
+            onChanged={invalidateWorkspace}
+            onDeleted={async () => {
+              setSelectedProspectId(null);
+              await invalidateWorkspace();
+            }}
+          />
+        ) : (
+          <div className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-base-300 px-6 text-center text-sm text-base-content/50">
+            Choose a prospect to add contact details and prepare a backlink
+            request.
+          </div>
+        )}
+      </section>
+    </WorkspaceShell>
+  );
+}
+
+function WorkspaceShell({
+  projectId,
+  children,
+}: {
+  projectId: string;
+  children: ReactNode;
+}) {
   return (
     <div className="h-full overflow-auto bg-base-100 px-4 py-8 pb-24 md:px-6 md:py-12 md:pb-8">
       <div className="mx-auto max-w-[96rem] space-y-6">
@@ -137,66 +239,7 @@ export function SavedProspectsPage({ projectId }: { projectId: string }) {
             Find link prospects
           </Link>
         </header>
-
-        <CampaignToolbar
-          {...{
-            lists,
-            selectedListId,
-            setSelectedListId,
-            selectedList,
-            newListName,
-            setNewListName,
-            renaming,
-            setRenaming,
-            renameValue,
-            setRenameValue,
-          }}
-          createPending={createListMutation.isPending}
-          renamePending={renameListMutation.isPending}
-          onCreate={() => createListMutation.mutate()}
-          onRename={() => renameListMutation.mutate()}
-          onCampaignChanged={() => setSelectedProspectId(null)}
-        />
-
-        <OutreachPipelineSummary prospects={campaignProspects} />
-
-        <section className="min-w-0 space-y-4">
-          <OutreachWorkspaceFilters
-            {...{ search, setSearch, filter, setFilter }}
-          />
-          {prospectsQuery.isPending ? (
-            <div className="flex justify-center py-12">
-              <span className="loading loading-spinner loading-md" />
-            </div>
-          ) : (
-            <OutreachProspectTable
-              prospects={visibleProspects}
-              selectedProspectId={selectedProspectId}
-              onSelect={setSelectedProspectId}
-            />
-          )}
-        </section>
-
-        <section>
-          {selectedProspect ? (
-            <ProspectEditor
-              key={`${selectedProspect.id}:${selectedProspect.updatedAt}`}
-              projectId={projectId}
-              prospect={selectedProspect}
-              lists={lists}
-              onChanged={invalidateWorkspace}
-              onDeleted={async () => {
-                setSelectedProspectId(null);
-                await invalidateWorkspace();
-              }}
-            />
-          ) : (
-            <div className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-base-300 px-6 text-center text-sm text-base-content/50">
-              Choose a prospect to add contact details and prepare a backlink
-              request.
-            </div>
-          )}
-        </section>
+        {children}
       </div>
     </div>
   );

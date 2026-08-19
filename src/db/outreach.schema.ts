@@ -141,7 +141,7 @@ export const outreachMessages = sqliteTable(
     subject: text("subject").notNull(),
     body: text("body").notNull(),
     recipientEmail: text("recipient_email"),
-    status: text("status", { enum: ["draft", "sent", "failed"] })
+    status: text("status", { enum: ["draft", "sending", "sent", "failed"] })
       .notNull()
       .default("draft"),
     provider: text("provider"),

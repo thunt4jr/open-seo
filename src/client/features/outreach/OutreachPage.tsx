@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, FolderPlus, Loader2, Search, Users } from "lucide-react";
+import { Check, FolderPlus, Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
+import { OutreachHeader, OutreachPageStatus } from "./OutreachPageStates";
+import { OutreachResultsTable } from "./OutreachResultsTable";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import {
   createOutreachProspectList,
@@ -19,30 +20,6 @@ function parseCompetitorDomains(value: string) {
       value.split(/[\n,]/).map(normalizeOutreachDomain).filter(Boolean),
     ),
   ];
-}
-
-function formatMetric(value: number | null) {
-  return value == null ? "Not available" : value.toLocaleString();
-}
-
-function OutreachHeader({ projectId }: { projectId: string }) {
-  return (
-    <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-      <div className="space-y-2">
-        <h1 className="text-2xl font-bold tracking-tight">Link outreach</h1>
-        <p className="max-w-3xl text-sm text-base-content/60">
-          Find domains that link to competitors but not to your site.
-        </p>
-      </div>
-      <Link
-        to="/p/$projectId/outreach/prospects"
-        params={{ projectId }}
-        className="btn btn-outline btn-sm"
-      >
-        <Users className="size-4" /> Outreach workspace
-      </Link>
-    </header>
-  );
 }
 
 function toggleSelectedDomains(
@@ -189,6 +166,24 @@ export function OutreachPage({ projectId }: { projectId: string }) {
     );
   };
 
+  if (prospectsQuery.isPending || listsQuery.isPending) {
+    return <OutreachPageStatus projectId={projectId} />;
+  }
+
+  if (prospectsQuery.isError || listsQuery.isError) {
+    const error = prospectsQuery.error ?? listsQuery.error;
+    return (
+      <OutreachPageStatus
+        projectId={projectId}
+        error={error}
+        onRetry={() => {
+          void prospectsQuery.refetch();
+          void listsQuery.refetch();
+        }}
+      />
+    );
+  }
+
   return (
     <div className="h-full overflow-auto bg-base-100 px-4 py-8 pb-24 md:px-6 md:py-12 md:pb-8">
       <div className="mx-auto max-w-6xl space-y-8">
@@ -311,74 +306,21 @@ export function OutreachPage({ projectId }: { projectId: string }) {
                   No matching link opportunities.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="table table-sm">
-                    <thead>
-                      <tr>
-                        <th className="w-10">
-                          <input
-                            type="checkbox"
-                            className="checkbox checkbox-sm"
-                            aria-label="Select all visible prospects"
-                            checked={allVisibleSelected}
-                            onChange={toggleVisible}
-                          />
-                        </th>
-                        <th>Referring domain</th>
-                        <th>Links to</th>
-                        <th className="text-right">Rank</th>
-                        <th className="text-right">Links</th>
-                        <th className="text-right">Spam</th>
-                        <th className="w-20" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {resultRows.map((row) => {
-                        const saved = savedDomains.has(row.domain);
-                        return (
-                          <tr key={row.domain}>
-                            <td>
-                              <input
-                                type="checkbox"
-                                className="checkbox checkbox-sm"
-                                aria-label={`Select ${row.domain}`}
-                                disabled={saved}
-                                checked={
-                                  saved || selectedDomains.has(row.domain)
-                                }
-                                onChange={() =>
-                                  setSelectedDomains((current) => {
-                                    const next = new Set(current);
-                                    if (next.has(row.domain))
-                                      next.delete(row.domain);
-                                    else next.add(row.domain);
-                                    return next;
-                                  })
-                                }
-                              />
-                            </td>
-                            <td className="font-medium">{row.domain}</td>
-                            <td className="max-w-72 truncate text-base-content/60">
-                              {row.competitorDomains.join(", ")}
-                            </td>
-                            <td className="text-right">
-                              {formatMetric(row.domainRank)}
-                            </td>
-                            <td className="text-right">
-                              {formatMetric(row.backlinks)}
-                            </td>
-                            <td className="text-right">
-                              {formatMetric(row.spamScore)}
-                            </td>
-                            <td className="text-right text-xs text-base-content/50">
-                              {saved ? "Saved" : ""}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <OutreachResultsTable
+                  rows={resultRows}
+                  savedDomains={savedDomains}
+                  selectedDomains={selectedDomains}
+                  allVisibleSelected={allVisibleSelected}
+                  onToggleVisible={toggleVisible}
+                  onToggleDomain={(domain) =>
+                    setSelectedDomains((current) => {
+                      const next = new Set(current);
+                      if (next.has(domain)) next.delete(domain);
+                      else next.add(domain);
+                      return next;
+                    })
+                  }
+                />
               )}
             </div>
           ) : null}

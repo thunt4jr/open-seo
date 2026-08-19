@@ -24,8 +24,6 @@ describe("outreach provider controls", () => {
     );
     const resendMarkup = renderToStaticMarkup(
       createElement(ResendSection, {
-        fromEmail: "",
-        setFromEmail: vi.fn(),
         fromName: "",
         setFromName: vi.fn(),
         toEmail: "editor@example.com",

@@ -23,6 +23,37 @@ describe("parseTaskItems", () => {
     const task = { result: [{ items: [{ keyword: "seo" }] }] };
     expect(parseTaskItems("x", task, itemSchema)).toEqual([{ keyword: "seo" }]);
   });
+
+  it("preserves billing metadata when a charged payload fails validation", () => {
+    const task = {
+      path: ["v3", "backlinks", "domain_intersection", "live"],
+      cost: 0.02,
+      result: [{ items: [{ keyword: 42 }] }],
+    };
+
+    try {
+      parseTaskItems("x", task, itemSchema);
+      throw new Error("expected parseTaskItems to throw");
+    } catch (error) {
+      expect(error).toBeInstanceOf(DataforseoChargedTaskError);
+      if (error instanceof DataforseoChargedTaskError) {
+        expect(error.billing).toEqual({
+          path: task.path,
+          costUsd: 0.02,
+        });
+      }
+    }
+  });
+
+  it("uses an ordinary application error when invalid payloads were not billed", () => {
+    expect(() =>
+      parseTaskItems(
+        "x",
+        { result: [{ items: [{ keyword: 42 }] }] },
+        itemSchema,
+      ),
+    ).toThrow(AppError);
+  });
 });
 
 describe("assertOk", () => {

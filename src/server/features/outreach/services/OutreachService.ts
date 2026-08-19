@@ -7,13 +7,28 @@ import type { BacklinksDomainIntersectionItem } from "@/server/lib/dataforseo";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { buildChatAgentModel } from "@/server/lib/openrouter";
 import { AppError } from "@/server/lib/errors";
+import { openRouterCostUsd } from "@/server/lib/chatAgent";
+import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
+import {
+  checkUsageCreditsDepleted,
+  trackUsageCreditSpend,
+} from "@/server/billing/subscription";
 import { OutreachRepository } from "@/server/features/outreach/repositories/OutreachRepository";
+import { sendWithResend } from "@/server/features/outreach/services/ResendOutreachService";
+import {
+  SesOutreachError,
+  sendWithSes,
+} from "@/server/features/outreach/services/SesOutreachService";
 import {
   normalizeOutreachDomain,
   OUTREACH_TEMPLATES,
   type OutreachModelId,
 } from "@/shared/outreach";
-import type { OutreachLinkGapInput } from "@/types/schemas/outreach";
+import type {
+  OutreachLinkGapInput,
+  SaveOutreachProspectsInput,
+  SendOutreachMessageInput,
+} from "@/types/schemas/outreach";
 
 const LINK_GAP_TTL_SECONDS = 6 * 60 * 60;
 
@@ -39,6 +54,21 @@ const generatedDraftSchema = z.object({
   subject: z.string().trim().min(1).max(120),
   body: z.string().trim().min(1).max(1200),
 });
+
+type OutreachEmailConfig =
+  | {
+      provider: "resend";
+      apiKey: string;
+      fromEmail: string;
+    }
+  | {
+      provider: "ses";
+      region: string;
+      accessKeyId: string;
+      secretAccessKey: string;
+      sessionToken?: string;
+      fromEmail: string;
+    };
 
 export function mapIntersectionRow(
   item: BacklinksDomainIntersectionItem,
@@ -145,20 +175,41 @@ async function researchLinkGap(
         : offset + rows.length < response.totalCount,
     fetchedAt: new Date().toISOString(),
   };
-  await setCached(cacheKey, result, LINK_GAP_TTL_SECONDS);
+  await setCached(cacheKey, result, LINK_GAP_TTL_SECONDS).catch(
+    (error: unknown) => {
+      console.error("outreach.link-gap.cache-write failed:", error);
+    },
+  );
   return result;
 }
 
-async function generateDraft(input: {
-  projectId: string;
-  prospectId: string;
-  apiKey: string;
-  model: OutreachModelId;
-  templateId: (typeof OUTREACH_TEMPLATES)[number]["id"];
-  senderName?: string;
-  senderCompany?: string;
-  valueReason: string;
-}) {
+async function saveProspects(input: SaveOutreachProspectsInput) {
+  const saved = [];
+  for (const prospect of input.prospects) {
+    saved.push(
+      await OutreachRepository.saveProspect({
+        ...prospect,
+        projectId: input.projectId,
+        listId: input.listId,
+      }),
+    );
+  }
+  return saved;
+}
+
+async function generateDraft(
+  input: {
+    projectId: string;
+    prospectId: string;
+    apiKey: string;
+    model: OutreachModelId;
+    templateId: (typeof OUTREACH_TEMPLATES)[number]["id"];
+    senderName?: string;
+    senderCompany?: string;
+    valueReason: string;
+  },
+  billingCustomer: BillingCustomerContext,
+) {
   const prospects = await OutreachRepository.listByProject(input.projectId);
   const prospect = prospects.find((entry) => entry.id === input.prospectId);
   if (!prospect) throw new AppError("NOT_FOUND");
@@ -167,6 +218,30 @@ async function generateDraft(input: {
     (entry) => entry.id === input.templateId,
   );
   if (!template) throw new AppError("VALIDATION_ERROR");
+
+  let monthlyRemaining: number | null = null;
+  if (await isHostedServerAuthMode()) {
+    const credits = await checkUsageCreditsDepleted(billingCustomer);
+    if (credits.depleted) throw new AppError("INSUFFICIENT_CREDITS");
+    monthlyRemaining = credits.monthlyRemaining;
+  }
+
+  let generatedCostUsd = 0;
+  let spendTracked = false;
+  const trackGeneratedSpend = async () => {
+    if (monthlyRemaining === null || generatedCostUsd <= 0 || spendTracked) {
+      return;
+    }
+    spendTracked = true;
+    await trackUsageCreditSpend({
+      customer: billingCustomer,
+      customerId: billingCustomer.organizationId,
+      creditFeature: "outreach",
+      costUsd: generatedCostUsd,
+      monthlyRemaining,
+      properties: { provider: "openrouter" },
+    });
+  };
 
   try {
     const result = await generateText({
@@ -188,7 +263,18 @@ async function generateDraft(input: {
         `Sender company: ${input.senderCompany || "not supplied"}`,
         `Why the resource is useful: ${input.valueReason}`,
       ].join("\n"),
+      onFinish: (event) => {
+        generatedCostUsd = event.steps.reduce(
+          (sum, step) => sum + openRouterCostUsd(step.providerMetadata),
+          0,
+        );
+      },
     });
+
+    if (generatedCostUsd <= 0) {
+      generatedCostUsd = openRouterCostUsd(result.providerMetadata);
+    }
+    await trackGeneratedSpend();
 
     const draft = generatedDraftSchema.parse(result.output);
     return OutreachRepository.saveDraft({
@@ -198,12 +284,100 @@ async function generateDraft(input: {
       body: draft.body,
     });
   } catch (error) {
+    await trackGeneratedSpend();
     if (error instanceof AppError) throw error;
     throw new AppError("VALIDATION_ERROR");
   }
 }
 
+async function sendMessage(
+  input: SendOutreachMessageInput,
+  loadEmailConfig: () => Promise<OutreachEmailConfig>,
+) {
+  if (await isHostedServerAuthMode()) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "Direct email sending is available only in self-hosted deployments.",
+    );
+  }
+  const emailConfig = await loadEmailConfig();
+
+  const prospect = await OutreachRepository.getById(
+    input.projectId,
+    input.prospectId,
+  );
+  if (!prospect?.contactEmail) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "Add a contact email before sending outreach.",
+    );
+  }
+
+  const draft = await OutreachRepository.reserveDraftForSend({
+    projectId: input.projectId,
+    prospectId: input.prospectId,
+    messageId: input.messageId,
+    subject: input.subject,
+    body: input.body,
+  });
+
+  try {
+    const sent =
+      emailConfig.provider === "resend"
+        ? await sendWithResend({
+            apiKey: emailConfig.apiKey,
+            fromEmail: emailConfig.fromEmail,
+            fromName: input.fromName,
+            toEmail: prospect.contactEmail,
+            subject: draft.subject,
+            body: draft.body,
+            idempotencyKey: draft.id,
+          })
+        : await sendWithSes({
+            region: emailConfig.region,
+            accessKeyId: emailConfig.accessKeyId,
+            secretAccessKey: emailConfig.secretAccessKey,
+            sessionToken: emailConfig.sessionToken,
+            fromEmail: emailConfig.fromEmail,
+            fromName: input.fromName,
+            toEmail: prospect.contactEmail,
+            subject: draft.subject,
+            body: draft.body,
+          });
+
+    return await OutreachRepository.markDraftSent({
+      projectId: input.projectId,
+      prospectId: input.prospectId,
+      messageId: draft.id,
+      recipientEmail: prospect.contactEmail,
+      provider: emailConfig.provider,
+      providerMessageId: sent.id,
+    });
+  } catch (error) {
+    if (
+      emailConfig.provider === "resend" ||
+      (error instanceof SesOutreachError && error.deliveryRejected)
+    ) {
+      await releaseSendReservation(input, draft.id);
+    }
+    throw error;
+  }
+}
+
+async function releaseSendReservation(
+  input: Pick<SendOutreachMessageInput, "projectId" | "prospectId">,
+  messageId: string,
+) {
+  await OutreachRepository.releaseDraftAfterSendFailure({
+    projectId: input.projectId,
+    prospectId: input.prospectId,
+    messageId,
+  });
+}
+
 export const OutreachService = {
   researchLinkGap,
+  saveProspects,
   generateDraft,
+  sendMessage,
 } as const;

@@ -54,7 +54,6 @@ export function ProspectEditor({
   );
   const [subject, setSubject] = useState(prospect.latestDraft?.subject ?? "");
   const [body, setBody] = useState(prospect.latestDraft?.body ?? "");
-  const [fromEmail, setFromEmail] = useState("");
   const [fromName, setFromName] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -142,14 +141,22 @@ export function ProspectEditor({
   const sendMutation = useMutation({
     mutationFn: async () => {
       await updateOutreachProspect({ data: prospectData });
-      return sendOutreachMessage({
+      const draft = await saveOutreachDraft({
         data: {
           projectId,
           prospectId: prospect.id,
           messageId,
-          fromEmail,
+          subject,
+          body,
+        },
+      });
+      setMessageId(draft.id);
+      return sendOutreachMessage({
+        data: {
+          projectId,
+          prospectId: prospect.id,
+          messageId: draft.id,
           fromName,
-          toEmail: contactEmail,
           subject,
           body,
         },
@@ -159,7 +166,7 @@ export function ProspectEditor({
       setMessageId(undefined);
       setStatus("contacted");
       await onChanged();
-      toast.success("Message sent through Resend");
+      toast.success("Message sent");
     },
     onError: (error) =>
       toast.error(
@@ -174,9 +181,7 @@ export function ProspectEditor({
     () => Boolean(valueReason.trim().length >= 5 && targetUrl.trim()),
     [targetUrl, valueReason],
   );
-  const canSend = Boolean(
-    fromEmail.trim() && contactEmail.trim() && subject.trim() && body.trim(),
-  );
+  const canSend = Boolean(contactEmail.trim() && subject.trim() && body.trim());
 
   return (
     <div className="space-y-5">
@@ -239,8 +244,6 @@ export function ProspectEditor({
         <section className="rounded-xl border border-base-300 p-5 shadow-sm md:p-6">
           <ResendSection
             {...{
-              fromEmail,
-              setFromEmail,
               fromName,
               setFromName,
               canSend,

@@ -360,8 +360,6 @@ export function MessageReviewSection({
 }
 
 export function ResendSection({
-  fromEmail,
-  setFromEmail,
   fromName,
   setFromName,
   toEmail,
@@ -369,8 +367,6 @@ export function ResendSection({
   pending,
   onSend,
 }: {
-  fromEmail: string;
-  setFromEmail: (value: string) => void;
   fromName: string;
   setFromName: (value: string) => void;
   toEmail: string;
@@ -382,19 +378,10 @@ export function ResendSection({
     <div className="space-y-4">
       <SectionHeading
         icon={<Mail className="mt-0.5 size-5 text-primary" />}
-        title="Send through Resend"
-        help="Uses RESEND_API_KEY from the server environment. Enter a verified sender address before sending."
+        title="Send email"
+        help="Self-hosted only. Uses the configured Resend or AWS SES provider and verified server-side sender."
       />
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="From email">
-          <input
-            className="input input-bordered w-full"
-            type="email"
-            value={fromEmail}
-            onChange={(event) => setFromEmail(event.target.value)}
-            maxLength={320}
-          />
-        </Field>
         <Field label="From name">
           <input
             className="input input-bordered w-full"

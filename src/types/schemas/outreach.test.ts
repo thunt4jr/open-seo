@@ -4,6 +4,7 @@ import {
   generateOutreachDraftInputSchema,
   renameOutreachProspectListInputSchema,
   saveOutreachProspectsInputSchema,
+  sendOutreachMessageInputSchema,
 } from "./outreach";
 
 describe("outreach prospect list schemas", () => {
@@ -59,6 +60,30 @@ describe("outreach prospect list schemas", () => {
       generateOutreachDraftInputSchema.safeParse({
         ...parsed,
         model: "unlisted/model",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("requires a stable draft id and strips client-supplied delivery addresses", () => {
+    const parsed = sendOutreachMessageInputSchema.parse({
+      projectId: "project-1",
+      prospectId: "prospect-1",
+      messageId: "draft-1",
+      subject: "Subject",
+      body: "Body",
+      fromEmail: "spoofed@example.com",
+      toEmail: "other@example.com",
+    });
+
+    expect(parsed.messageId).toBe("draft-1");
+    expect(parsed).not.toHaveProperty("fromEmail");
+    expect(parsed).not.toHaveProperty("toEmail");
+    expect(
+      sendOutreachMessageInputSchema.safeParse({
+        projectId: "project-1",
+        prospectId: "prospect-1",
+        subject: "Subject",
+        body: "Body",
       }).success,
     ).toBe(false);
   });

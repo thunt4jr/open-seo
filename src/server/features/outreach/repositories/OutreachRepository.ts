@@ -278,6 +278,7 @@ async function markDraftSent(input: {
   prospectId: string;
   messageId: string;
   recipientEmail: string;
+  provider: "resend" | "ses";
   providerMessageId: string;
 }) {
   const prospect = await getById(input.projectId, input.prospectId);
@@ -288,7 +289,7 @@ async function markDraftSent(input: {
     .update(outreachMessages)
     .set({
       status: "sent",
-      provider: "resend",
+      provider: input.provider,
       recipientEmail: input.recipientEmail,
       providerMessageId: input.providerMessageId,
       sentAt: now,
@@ -298,7 +299,7 @@ async function markDraftSent(input: {
       and(
         eq(outreachMessages.id, input.messageId),
         eq(outreachMessages.prospectId, prospect.id),
-        eq(outreachMessages.status, "draft"),
+        eq(outreachMessages.status, "sending"),
       ),
     )
     .returning();
@@ -312,6 +313,56 @@ async function markDraftSent(input: {
   return message;
 }
 
+async function reserveDraftForSend(input: {
+  projectId: string;
+  prospectId: string;
+  messageId: string;
+  subject: string;
+  body: string;
+}) {
+  const prospect = await getById(input.projectId, input.prospectId);
+  if (!prospect) throw new AppError("NOT_FOUND");
+
+  const [message] = await db
+    .update(outreachMessages)
+    .set({
+      subject: input.subject,
+      body: input.body,
+      status: "sending",
+      updatedAt: new Date().toISOString(),
+    })
+    .where(
+      and(
+        eq(outreachMessages.id, input.messageId),
+        eq(outreachMessages.prospectId, prospect.id),
+        eq(outreachMessages.status, "draft"),
+      ),
+    )
+    .returning();
+  if (!message) throw new AppError("NOT_FOUND");
+  return message;
+}
+
+async function releaseDraftAfterSendFailure(input: {
+  projectId: string;
+  prospectId: string;
+  messageId: string;
+}) {
+  const prospect = await getById(input.projectId, input.prospectId);
+  if (!prospect) throw new AppError("NOT_FOUND");
+
+  await db
+    .update(outreachMessages)
+    .set({ status: "draft", updatedAt: new Date().toISOString() })
+    .where(
+      and(
+        eq(outreachMessages.id, input.messageId),
+        eq(outreachMessages.prospectId, prospect.id),
+        eq(outreachMessages.status, "sending"),
+      ),
+    );
+}
+
 export const OutreachRepository = {
   listByProject,
   getById,
@@ -319,5 +370,7 @@ export const OutreachRepository = {
   updateProspect,
   deleteProspect,
   saveDraft,
+  reserveDraftForSend,
+  releaseDraftAfterSendFailure,
   markDraftSent,
 } as const;

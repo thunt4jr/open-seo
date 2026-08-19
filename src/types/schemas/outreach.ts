@@ -123,14 +123,19 @@ export const saveOutreachDraftInputSchema = z.object({
 
 export const sendOutreachMessageInputSchema =
   saveOutreachDraftInputSchema.extend({
-    fromEmail: z.email().max(320),
+    messageId: z.string().min(1),
     fromName: optionalText(120),
-    toEmail: z.email().max(320),
   });
 
 export type OutreachLinkGapInput = z.infer<typeof outreachLinkGapInputSchema>;
 export type SaveOutreachProspectInput = z.infer<
   typeof saveOutreachProspectInputSchema
+>;
+export type SaveOutreachProspectsInput = z.infer<
+  typeof saveOutreachProspectsInputSchema
+>;
+export type SendOutreachMessageInput = z.infer<
+  typeof sendOutreachMessageInputSchema
 >;
 export type UpdateOutreachProspectInput = z.infer<
   typeof updateOutreachProspectInputSchema
