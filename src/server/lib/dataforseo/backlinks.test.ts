@@ -17,6 +17,7 @@ vi.mock("@/server/lib/dataforseoBillingClassification", () => ({
 
 import {
   fetchBacklinksHistory,
+  fetchBacklinksDomainIntersection,
   fetchBacklinksRows,
   fetchBacklinksSummary,
 } from "@/server/lib/dataforseo/backlinks";
@@ -28,6 +29,14 @@ const billed = {
   cost: 0.02,
   result_count: 0,
 };
+
+function parseDataforseoRequestBody(init: RequestInit | undefined): unknown {
+  const body = init?.body;
+  if (typeof body !== "string") {
+    throw new Error("Expected DataForSEO request body to be a string");
+  }
+  return JSON.parse(body) as unknown;
+}
 
 function okResponse(result: unknown[]) {
   return new Response(
@@ -227,6 +236,74 @@ describe("fetchBacklinksSummary", () => {
         dateTo: "2025-12-31",
       }),
     ).resolves.toMatchObject({ data: [] });
+  });
+
+  it("requests and parses competitor backlink intersections", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status_code: 20000,
+          status_message: "Ok.",
+          tasks: [
+            {
+              status_code: 20000,
+              status_message: "Ok.",
+              ...billed,
+              path: ["v3", "backlinks", "domain_intersection", "live"],
+              result: [
+                {
+                  total_count: 1,
+                  items: [
+                    {
+                      domain_intersection: {
+                        "1": {
+                          target: "publisher.example",
+                          rank: 72,
+                          backlinks: 4,
+                        },
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    classifyBacklinksError.mockReturnValue(null);
+
+    await expect(
+      fetchBacklinksDomainIntersection({
+        targets: { "1": "competitor.example" },
+        excludeTargets: ["mysite.example"],
+        limit: 50,
+        offset: 0,
+      }),
+    ).resolves.toMatchObject({
+      data: {
+        totalCount: 1,
+        items: [
+          {
+            domain_intersection: {
+              "1": { target: "publisher.example", rank: 72 },
+            },
+          },
+        ],
+      },
+    });
+
+    expect(
+      parseDataforseoRequestBody(vi.mocked(fetch).mock.calls[0]?.[1]),
+    ).toEqual([
+      expect.objectContaining({
+        targets: { "1": "competitor.example" },
+        exclude_targets: ["mysite.example"],
+        limit: 50,
+        order_by: ["1.rank,desc"],
+      }),
+    ]);
   });
 });
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   BacklinksBacklinksLiveRequestInfo,
+  BacklinksDomainIntersectionLiveRequestInfo,
   BacklinksDomainPagesSummaryLiveRequestInfo,
   BacklinksHistoryLiveRequestInfo,
   BacklinksReferringDomainsLiveRequestInfo,
@@ -45,6 +46,12 @@ type BacklinksTimeseriesRequest = {
   target: string;
   dateFrom: string;
   dateTo: string;
+};
+type BacklinksDomainIntersectionRequest = {
+  targets: Record<string, string>;
+  excludeTargets: string[];
+  limit?: number;
+  offset?: number;
 };
 
 const classifyBacklinksError = createDataforseoBillingClassifier({
@@ -142,6 +149,28 @@ export const backlinksHistoryItemSchema = z
     lost_reffering_domains: z.number().nullable().optional(),
     new_referring_domains: z.number().nullable().optional(),
     lost_referring_domains: z.number().nullable().optional(),
+  })
+  .passthrough();
+
+const backlinksDomainIntersectionValueSchema = z
+  .object({
+    target: z.string().nullable().optional(),
+    rank: z.number().nullable().optional(),
+    backlinks: z.number().nullable().optional(),
+    first_seen: z.string().nullable().optional(),
+    backlinks_spam_score: z.number().nullable().optional(),
+  })
+  .passthrough();
+
+export const backlinksDomainIntersectionItemSchema = z
+  .object({
+    domain_intersection: z
+      .record(z.string(), backlinksDomainIntersectionValueSchema)
+      .optional(),
+    summary: z
+      .object({ intersections_count: z.number().nullable().optional() })
+      .passthrough()
+      .optional(),
   })
   .passthrough();
 
@@ -326,8 +355,49 @@ export async function fetchBacklinksHistory(input: BacklinksTimeseriesRequest) {
   };
 }
 
+export async function fetchBacklinksDomainIntersection(
+  input: BacklinksDomainIntersectionRequest,
+) {
+  const response = await backlinksApi(
+    classifyBacklinksError,
+  ).domainIntersectionLive([
+    new BacklinksDomainIntersectionLiveRequestInfo({
+      targets: input.targets,
+      exclude_targets: input.excludeTargets,
+      limit: input.limit ?? 100,
+      offset: input.offset,
+      backlinks_status_type: "live",
+      include_subdomains: true,
+      include_indirect_links: true,
+      exclude_internal_backlinks: true,
+      intersection_mode: "all",
+      rank_scale: "one_hundred",
+      order_by: ["1.rank,desc"],
+    }),
+  ]);
+  const task = assertOk(
+    response,
+    assertOptions("/v3/backlinks/domain_intersection/live"),
+  );
+
+  return {
+    data: {
+      items: parseTaskItems(
+        "backlinks-domain-intersection-live",
+        task,
+        backlinksDomainIntersectionItemSchema,
+      ),
+      totalCount: parseTaskTotalCount(task),
+    },
+    billing: buildTaskBilling(task),
+  };
+}
+
 export type BacklinksSummaryItem = z.infer<typeof backlinksSummaryItemSchema>;
 export type BacklinksItem = z.infer<typeof backlinksItemSchema>;
 export type ReferringDomainItem = z.infer<typeof referringDomainItemSchema>;
 export type DomainPageSummaryItem = z.infer<typeof domainPageSummaryItemSchema>;
 export type BacklinksHistoryItem = z.infer<typeof backlinksHistoryItemSchema>;
+export type BacklinksDomainIntersectionItem = z.infer<
+  typeof backlinksDomainIntersectionItemSchema
+>;

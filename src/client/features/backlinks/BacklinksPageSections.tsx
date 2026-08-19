@@ -18,6 +18,11 @@ import { buildBacklinksTabExport } from "./export";
 import type { BacklinksDomainExpansion } from "./useBacklinksDomainExpansion";
 import type { BacklinksFiltersState } from "./useBacklinksFilters";
 import { useAhrefsDomainRatings } from "./useAhrefsDomainRatings";
+import {
+  RECOMMENDED_MAX_SPAM_SCORE,
+  getBacklinkQualitySort,
+  type BacklinkQualityPreset,
+} from "./backlinkQuality";
 import { TablePagination } from "@/client/components/table/TablePagination";
 import {
   BACKLINKS_PAGE_SIZES,
@@ -87,6 +92,44 @@ export function BacklinksResultsCard({
     loadRatings,
   } = useAhrefsDomainRatings(projectId);
   const activeFilterCount = filters[activeTab].activeFilterCount;
+  const activeSort = sorting[0];
+  const activeMaxSpamScore =
+    activeTab === "backlinks"
+      ? filters.backlinks.values.maxSpamScore
+      : activeTab === "domains"
+        ? filters.domains.values.maxSpamScore
+        : "";
+  const recommendedSort = getBacklinkQualitySort(activeTab, "recommended")?.[0];
+  const recommendedActive =
+    activeTab !== "pages" &&
+    activeMaxSpamScore === String(RECOMMENDED_MAX_SPAM_SCORE) &&
+    activeSort?.id === recommendedSort?.id &&
+    activeSort.desc;
+  const highestActive =
+    activeTab !== "pages" &&
+    activeMaxSpamScore === "" &&
+    activeSort?.id === "rank" &&
+    activeSort.desc;
+
+  const applyQualityPreset = (preset: BacklinkQualityPreset) => {
+    if (preset === "default" || activeTab === "pages") return;
+    const maxSpamScore =
+      preset === "recommended" ? String(RECOMMENDED_MAX_SPAM_SCORE) : "";
+    if (activeTab === "backlinks") {
+      filters.backlinks.apply({
+        ...filters.backlinks.values,
+        maxSpamScore,
+      });
+    } else {
+      filters.domains.apply({
+        ...filters.domains.values,
+        maxSpamScore,
+      });
+    }
+    const nextSort = getBacklinkQualitySort(activeTab, preset);
+    if (nextSort) onSortingChange(nextSort);
+    onPageChange(1);
+  };
   const exportTable = useMemo(
     () =>
       buildBacklinksTabExport({ tab: activeTab, rows: tabRows, domainRatings }),
@@ -163,6 +206,30 @@ export function BacklinksResultsCard({
             </span>
           ) : null}
         </button>
+        {activeTab !== "pages" ? (
+          <div
+            className="join"
+            aria-label="Backlink quality order"
+            title="Recommended filters out spam scores above 40 before sorting by authority."
+          >
+            <button
+              type="button"
+              className={`btn btn-sm join-item ${recommendedActive ? "btn-primary" : "btn-ghost"}`}
+              aria-pressed={recommendedActive}
+              onClick={() => applyQualityPreset("recommended")}
+            >
+              Recommended
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm join-item ${highestActive ? "btn-primary" : "btn-ghost"}`}
+              aria-pressed={highestActive}
+              onClick={() => applyQualityPreset("highest")}
+            >
+              Highest rank
+            </button>
+          </div>
+        ) : null}
         {activeTab === "backlinks" ? (
           <div
             role="tablist"

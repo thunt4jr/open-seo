@@ -50,6 +50,16 @@ declare namespace Cloudflare {
     OPENROUTER_API_KEY?: string;
     // Optional OpenRouter model slug override (defaults in openrouter.ts).
     OPENROUTER_MODEL?: string;
+    // Resend API key for backlink outreach messages.
+    RESEND_API_KEY?: string;
+    // Self-hosted backlink outreach delivery provider and verified sender.
+    OUTREACH_EMAIL_PROVIDER?: "resend" | "ses";
+    OUTREACH_FROM_EMAIL?: string;
+    // AWS SES credentials for self-hosted backlink outreach.
+    AWS_SES_REGION?: string;
+    AWS_SES_ACCESS_KEY_ID?: string;
+    AWS_SES_SECRET_ACCESS_KEY?: string;
+    AWS_SES_SESSION_TOKEN?: string;
   }
 }
 

@@ -97,6 +97,10 @@ export function createDataforseoClient(customer: BillingCustomerContext) {
       referringDomains: meter(customer, (s) => s.fetchReferringDomains),
       domainPages: meter(customer, (s) => s.fetchDomainPagesSummary),
       history: meter(customer, (s) => s.fetchBacklinksHistory),
+      domainIntersection: meter(
+        customer,
+        (s) => s.fetchBacklinksDomainIntersection,
+      ),
     },
     keywords: {
       related: meter(customer, (s) => s.fetchRelatedKeywords),

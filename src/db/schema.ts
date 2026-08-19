@@ -8,6 +8,7 @@ import * as sqliteBilling from "./billing.schema";
 import * as sqliteGa4 from "./ga4.schema";
 import * as sqliteGsc from "./gsc.schema";
 import * as sqliteTelemetry from "./telemetry.schema";
+import * as sqliteOutreach from "./outreach.schema";
 import * as pgApp from "./pg/app.schema";
 import * as pgProjectContext from "./pg/project-context.schema";
 import * as pgAudit from "./pg/audit.schema";
@@ -17,6 +18,7 @@ import * as pgBilling from "./pg/billing.schema";
 import * as pgGa4 from "./pg/ga4.schema";
 import * as pgGsc from "./pg/gsc.schema";
 import * as pgTelemetry from "./pg/telemetry.schema";
+import * as pgOutreach from "./pg/outreach.schema";
 
 // Canonical schema barrel. Repositories import their tables from here and the
 // provider-aware `db` from "@/db", so each repository is written ONCE for both
@@ -37,6 +39,8 @@ type AppSchema = typeof sqliteApp &
   typeof sqliteGa4 &
   typeof sqliteGsc &
   typeof sqliteTelemetry;
+// Outreach is kept separate because its tables evolve as one feature unit.
+type SchemaWithOutreach = AppSchema & typeof sqliteOutreach;
 
 const runtimeSchema =
   getDatabaseProvider() === "postgres"
@@ -50,6 +54,7 @@ const runtimeSchema =
         ...pgGa4,
         ...pgGsc,
         ...pgTelemetry,
+        ...pgOutreach,
       }
     : {
         ...sqliteApp,
@@ -61,10 +66,11 @@ const runtimeSchema =
         ...sqliteGa4,
         ...sqliteGsc,
         ...sqliteTelemetry,
+        ...sqliteOutreach,
       };
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- guarded by schema-parity.test.ts
-const schema = runtimeSchema as unknown as AppSchema;
+const schema = runtimeSchema as unknown as SchemaWithOutreach;
 
 export const {
   userOnboardingAnswers,
@@ -101,4 +107,9 @@ export const {
   ga4Connections,
   gscConnections,
   telemetryState,
+  outreachCompetitors,
+  outreachProspectLists,
+  outreachProspects,
+  outreachProspectCompetitors,
+  outreachMessages,
 } = schema;
